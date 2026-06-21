@@ -941,7 +941,12 @@ Diagnostic bundle:
 
     diagnostics_ok = generate_logd(results, args.verbose)
 
-    return 0 if diagnostics_ok and all(r[1] for r in results) else 1
+    failed_mods = [r[0].name for r in results if not r[1]]
+    if failed_mods:
+        print(f"\n  {color('FINAL RESULT: FAILED', Colors.RED)}")
+        print(f"  Failed modules: {', '.join(failed_mods)}")
+        return 1
+    return 0 if diagnostics_ok else 1
 
 if __name__ == "__main__":
     sys.exit(main())
