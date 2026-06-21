@@ -310,3 +310,20 @@ Audit logs are retained for 365 days and include:
 2. Update Kubernetes secret: `kubectl create secret tls tot-tls --cert=new.crt --key=new.key -n tent-production --dry-run=client -o yaml | kubectl apply -f -`
 3. Restart services: `kubectl rollout restart deployment -n tent-production`
 4. Verify new certificate: `openssl s_client -connect api.example.com:443 -servername api.example.com`
+
+## Diagnostic Maintenance
+
+Over time, diagnostic artifacts in the `diagnostic/` directory will accumulate as you trigger builds for pull requests. To clean up old diagnostic artifacts safely without removing required stubs, use the `--clean-diagnostics` command:
+
+```bash
+# Preview what would be removed without actually deleting files
+python3 build.py --clean-diagnostics --dry-run
+
+# Remove all real diagnostic bundles (keeping only stubs like build-00000000)
+python3 build.py --clean-diagnostics
+
+# Retain the 3 most recent diagnostic bundles and remove the rest
+python3 build.py --clean-diagnostics --keep 3
+```
+
+This ensures `build-00000000.logd` and `build-00000000.json` remain untouched while freeing space from stale logs.

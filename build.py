@@ -815,6 +815,69 @@ def print_summary(results: list[tuple[str, bool, float, str, Optional[str]]]):
           f"{color(str(failed) + ' failed', Colors.RED)}, "
           f"{total_time:.1f}s total")
 
+
+def clean_diagnostics(keep: int, dry_run: bool = False) -> None:
+    """Clean up stale diagnostic artifacts, preserving stubs and the N newest bundles."""
+    import glob
+    
+    if not DIAGNOSTIC_DIR.exists():
+        print(f"  {color('i', Colors.CYAN)} Diagnostic directory not found.")
+        return
+
+    print(f"\n{color('Cleaning Diagnostics', Colors.BOLD)}")
+    
+    # Collect all real diagnostic files (ignore 00000000 stubs)
+    bundles = {}
+    for path in DIAGNOSTIC_DIR.iterdir():
+        if path.is_file() and ('build-00000000' not in path.name) and (path.name.endswith('.logd') or path.name.endswith('.json')):
+            # Extract commit hash to group bundles
+            m = re.search(r'build-([0-9a-f]{8})', path.name)
+            if m:
+                commit = m.group(1)
+                if commit not in bundles:
+                    bundles[commit] = {'time': path.stat().st_mtime, 'files': []}
+                bundles[commit]['files'].append(path)
+                # Use the newest file time as the bundle time
+                bundles[commit]['time'] = max(bundles[commit]['time'], path.stat().st_mtime)
+    
+    if not bundles:
+        print(f"  {color('✓', Colors.GREEN)} No diagnostic artifacts to clean.")
+        return
+        
+    # Sort bundles by modification time, descending (newest first)
+    sorted_commits = sorted(bundles.keys(), key=lambda c: bundles[c]['time'], reverse=True)
+    
+    commits_to_keep = sorted_commits[:keep] if keep > 0 else []
+    commits_to_remove = sorted_commits[keep:] if keep > 0 else sorted_commits
+    
+    if not commits_to_remove:
+        print(f"  {color('✓', Colors.GREEN)} All {len(sorted_commits)} diagnostic bundle(s) retained (--keep {keep}).")
+        return
+        
+    files_to_remove = []
+    for commit in commits_to_remove:
+        files_to_remove.extend(bundles[commit]['files'])
+        
+    # Sort files by name for deterministic output
+    files_to_remove.sort(key=lambda p: p.name)
+    
+    if dry_run:
+        print(f"  {color('i', Colors.CYAN)} DRY RUN: The following {len(files_to_remove)} file(s) would be removed:")
+        for path in files_to_remove:
+            print(f"    - {path.name}")
+    else:
+        print(f"  {color('!', Colors.YELLOW)} Removing {len(files_to_remove)} diagnostic file(s):")
+        removed = 0
+        for path in files_to_remove:
+            print(f"    - {path.name}")
+            try:
+                path.unlink()
+                removed += 1
+            except Exception as e:
+                print(f"      {color('✗', Colors.RED)} Failed to delete {path.name}: {e}")
+                
+        print(f"  {color('✓', Colors.GREEN)} Successfully removed {removed} file(s).")
+
 def main():
     parser = argparse.ArgumentParser(
         description="Tent of Trials  -  Multi-Language Build System",
@@ -851,7 +914,20 @@ Diagnostic bundle:
     )
     parser.add_argument(
         "--list", action="store_true",
-        help="List available modules and exit",
+        help="List available modules and exit"
+    )
+    
+    parser.add_argument(
+        "--clean-diagnostics", action="store_true",
+        help="Clean old diagnostic artifacts from diagnostic/"
+    )
+    parser.add_argument(
+        "--keep", type=int, default=0,
+        help="Number of newest diagnostic bundles to keep when cleaning (default: 0)"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="Preview files that would be removed by --clean-diagnostics without deleting"
     )
 
     args = parser.parse_args()
@@ -859,6 +935,10 @@ Diagnostic bundle:
     print(f"\n  {color('Tent of Trials: building', Colors.CYAN)}")
     print(f"  Working directory: {ROOT}")
     print()
+
+    if args.clean_diagnostics:
+        clean_diagnostics(args.keep, args.dry_run)
+        sys.exit(0)
 
     if args.list:
         print(f"  {color('Available modules:', Colors.BOLD)}")
