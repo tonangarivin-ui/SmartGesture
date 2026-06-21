@@ -913,9 +913,14 @@ Diagnostic bundle:
         help="Show detailed build output",
     )
     parser.add_argument(
-        "--list", action="store_true",
-        help="List available modules and exit"
+        "--preflight", action="store_true",
+        help="Run fast preflight dependency checks and exit"
     )
+    parser.add_argument(
+        "--skip-preflight", action="store_true",
+        help="Skip preflight checks during normal build"
+    )
+    parser.add_argument("--list", action="store_true")
     
     parser.add_argument(
         "--clean-diagnostics", action="store_true",
